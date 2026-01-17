@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memory Game - Tế Bào Nhân Thực</title>
+
+    <!-- Tailwind -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            font-family: 'Quicksand', sans-serif;
+        }
+
+        /* ===== FLOAT TITLE ===== */
+        @keyframes float {
+
+            0%,
+            100% {
+                transform: translateY(0);
+            }
+
+            50% {
+                transform: translateY(-10px);
+            }
+        }
+
+        .float-animation {
+            animation: float 3s ease-in-out infinite;
+        }
+
+        /* ===== CARD ===== */
+        .card-container {
+            perspective: 1000px;
+        }
+
+        .card {
+            transform-style: preserve-3d;
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .card.flipped {
+            transform: rotateY(180deg);
+        }
+
+        .card-face {
+            position: absolute;
+            inset: 0;
+            backface-visibility: hidden;
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 12px;
+        }
+
+        .card-back {
+            transform: rotateY(180deg);
+        }
+
+        .matched {
+            animation: pulse 0.4s ease-in-out;
+        }
+
+        @keyframes pulse {
+            50% {
+                transform: rotateY(180deg) scale(1.08);
+            }
+        }
+
+        /* ===== MODAL ===== */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            position: relative;
+            max-width: 90%;
+            max-height: 90%;
+            animation: zoomIn 0.3s ease;
+        }
+
+        .modal-content img {
+            max-width: 100%;
+            max-height: 80vh;
+            object-fit: contain;
+            border-radius: 16px;
+        }
+
+        .modal-close {
+            position: absolute;
+            top: -40px;
+            right: 0;
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: none;
+            font-size: 30px;
+            cursor: pointer;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.3s;
+        }
+
+        .modal-close:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+
+        @keyframes zoomIn {
+            from {
+                transform: scale(0.5);
+                opacity: 0;
+            }
+
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        .clickable-info {
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+        }
+
+        .clickable-info:hover {
+            transform: scale(1.02);
+            background: rgba(255, 255, 255, 0.05);
+        }
+    </style>
+</head>
+
+<body class="min-h-screen p-4" style="background:linear-gradient(135deg,#1a1a2e,#16213e,#0f3460)">
+
+    <!-- HEADER -->
+    <div class="text-center mb-6">
+        <h1 class="text-2xl md:text-3xl font-bold text-white mb-2 float-animation">
+            🧬 Trò Chơi Ghép Hình - Tế Bào Nhân Thực
+        </h1>
+        <p class="text-emerald-300 text-sm md:text-base">
+            Lật các thẻ để tìm cặp bào quan tương ứng!
+        </p>
+    </div>
+
+    <!-- STATS -->
+    <div class="flex justify-center gap-4 mb-6">
+        <div class="bg-white/10 rounded-xl px-4 py-2 text-center">
+            <p class="text-emerald-400 text-xs">LƯỢT LẬT</p>
+            <p id="moves" class="text-2xl text-white font-bold">0</p>
+        </div>
+        <div class="bg-white/10 rounded-xl px-4 py-2 text-center">
+            <p class="text-emerald-400 text-xs">CẶP ĐÚNG</p>
+            <p id="matches" class="text-2xl text-white font-bold">0/4</p>
+        </div>
+        <div class="bg-white/10 rounded-xl px-4 py-2 text-center">
+            <p class="text-emerald-400 text-xs">THỜI GIAN</p>
+            <p id="timer" class="text-2xl text-white font-bold">00:00</p>
+        </div>
+    </div>
+
+    <!-- GAME BOARD -->
+    <div id="game-board" class="grid grid-cols-4 gap-4 max-w-2xl mx-auto mb-6"></div>
+
+    <!-- RESTART -->
+    <div class="text-center">
+        <button onclick="restartGame()" class="bg-gradient-to-r from-emerald-500 to-teal-500
+             hover:from-emerald-600 hover:to-teal-600
+             text-white font-bold py-3 px-8 rounded-full">
+            🔄 Chơi lại
+        </button>
+    </div>
+
+    <!-- INFO BOX -->
+    <div class="max-w-2xl mx-auto mt-6 bg-white/5 rounded-xl p-6 text-center">
+        <h3 class="text-emerald-400 font-bold mb-3 text-xl">
+            📚 Giải thích bào quan
+        </h3>
+        <p id="info-text" class="text-base text-white/80">
+            Hãy ghép đúng một cặp để xem chức năng của bào quan tương ứng.
+        </p>
+    </div>
+
+    <!-- MODAL PHÓNG TO ẢNH -->
+    <div id="image-modal" class="modal" onclick="closeModal()">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <button class="modal-close" onclick="closeModal()">×</button>
+            <img id="modal-image" src="" alt="">
+            <div class="text-center mt-4">
+                <h3 id="modal-title" class="text-white text-2xl font-bold mb-2"></h3>
+                <p id="modal-desc" class="text-white/80 text-lg"></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ===== DATA ===== */
+        const organelles = [
+            {
+                id: 'nucleus',
+                name: 'Nhân tế bào',
+                image: 'image/Ti_the.jpg',
+                color: '#3b82f6',
+                description: 'Chứa ADN và điều khiển mọi hoạt động của tế bào.'
+            },
+            {
+                id: 'chloroplast',
+                name: 'Lục lạp',
+                image: 'image/Ti_the.jpg',
+                color: '#22c55e',
+                description: 'Nơi diễn ra quá trình quang hợp ở tế bào thực vật.'
+            },
+            {
+                id: 'mitochondria',
+                name: 'Ti thể',
+                image: 'image/Ti_the.jpg',
+                color: '#f97316',
+                description: 'Cung cấp năng lượng cho tế bào.'
+            },
+            {
+                id: 'ribosome',
+                name: 'Ribosome',
+                image: 'image/Ti_the.jpg',
+                color: '#a855f7',
+                description: 'Tham gia tổng hợp protein.'
+            }
+        ];
+
+        /* ===== STATE ===== */
+        let cards = [], flipped = [], matched = 0, moves = 0;
+        let seconds = 0, timer = null, started = false, lock = false;
+
+        /* ===== INIT ===== */
+        function initGame() {
+            cards = [];
+            organelles.forEach(o => {
+                cards.push({ ...o });
+                cards.push({ ...o });
+            });
+            shuffle(cards);
+
+            flipped = []; matched = 0; moves = 0; seconds = 0;
+            started = false; lock = false;
+            clearInterval(timer);
+
+            document.getElementById('info-text').textContent =
+                'Hãy ghép đúng một cặp để xem chức năng của bào quan tương ứng.';
+
+            updateStats();
+            render();
+        }
+
+        function shuffle(a) {
+            for (let i = a.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [a[i], a[j]] = [a[j], a[i]];
+            }
+        }
+
+        /* ===== RENDER ===== */
+        function render() {
+            const board = document.getElementById('game-board');
+            board.innerHTML = '';
+            cards.forEach((c, i) => {
+                const wrap = document.createElement('div');
+                wrap.className = 'card-container aspect-square';
+                wrap.innerHTML = `
+      <div class="card w-full h-full cursor-pointer" data-i="${i}">
+        <div class="card-face"
+          style="background:#0f3460;border:2px solid rgba(16,185,129,.3)">
+          <span class="text-5xl">❓</span>
+        </div>
+        <div class="card-face card-back"
+          style="background:${c.color}33;border:2px solid ${c.color}">
+          <img src="${c.image}" alt="${c.name}" class="w-16 h-16 mb-2 object-contain">
+          <span class="text-sm font-bold text-white">${c.name}</span>
+        </div>
+      </div>`;
+                wrap.onclick = () => flip(i);
+                board.appendChild(wrap);
+            });
+        }
+
+        /* ===== GAME LOGIC ===== */
+        function flip(i) {
+            if (lock) return;
+            const card = document.querySelector(`[data-i="${i}"]`);
+            if (card.classList.contains('flipped')) return;
+
+            if (!started) { started = true; startTimer(); }
+
+            card.classList.add('flipped');
+            flipped.push({ card, data: cards[i] });
+
+            if (flipped.length === 2) {
+                moves++; updateStats(); check();
+            }
+        }
+
+        function check() {
+            lock = true;
+            const [a, b] = flipped;
+
+            if (a.data.id === b.data.id) {
+                setTimeout(() => {
+                    a.card.classList.add('matched');
+                    b.card.classList.add('matched');
+                    matched++;
+                    showInfo(a.data);
+                    updateStats();
+                    flipped = []; lock = false;
+                    if (matched === 4) {
+                        clearInterval(timer);
+                        showAllInfo();
+                    }
+                }, 400);
+            } else {
+                setTimeout(() => {
+                    a.card.classList.remove('flipped');
+                    b.card.classList.remove('flipped');
+                    flipped = []; lock = false;
+                }, 800);
+            }
+        }
+
+        /* ===== UI ===== */
+        function showInfo(data) {
+            document.getElementById('info-text').innerHTML = `
+    <img src="${data.image}" alt="${data.name}" class="inline-block w-12 h-12 mx-auto mb-3">
+    <strong class="text-white text-lg"> ${data.name}:</strong><br>
+    <span class="text-base">${data.description}</span>
+  `;
+        }
+
+        function showAllInfo() {
+            let html = '<div class="text-emerald-400 font-bold mb-4 text-2xl">🎉 Chúc mừng! Bạn đã hoàn thành!</div>';
+            html += '<div class="text-white/60 text-sm mb-4">💡 Click vào mỗi bào quan để xem ảnh phóng to</div>';
+            html += '<div class="grid grid-cols-2 gap-4">';
+            organelles.forEach(o => {
+                html += `
+      <div class="clickable-info rounded-lg p-4 border border-white/10"
+           onclick="openModal('${o.image}', '${o.name}', '${o.description}')">
+        <img src="${o.image}" alt="${o.name}" class="w-16 h-16 mx-auto mb-3 object-contain">
+        <strong class="text-white text-lg block mb-2">${o.name}</strong>
+        <span class="text-sm text-white/80">${o.description}</span>
+      </div>`;
+            });
+            html += '</div>';
+            document.getElementById('info-text').innerHTML = html;
+        }
+
+        function openModal(image, title, desc) {
+            document.getElementById('modal-image').src = image;
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-desc').textContent = desc;
+            document.getElementById('image-modal').classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('image-modal').classList.remove('active');
+        }
+
+        function updateStats() {
+            document.getElementById('moves').textContent = moves;
+            document.getElementById('matches').textContent = `${matched}/4`;
+        }
+
+        function startTimer() {
+            timer = setInterval(() => {
+                seconds++;
+                const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+                const s = String(seconds % 60).padStart(2, '0');
+                document.getElementById('timer').textContent = `${m}:${s}`;
+            }, 1000);
+        }
+
+        function restartGame() { initGame(); }
+
+        initGame();
+    </script>
+
+</body>
+
+</html>
